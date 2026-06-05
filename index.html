@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A-Math Kinematics Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+        .graph-box { flex: 1; min-height: 0; border-radius: 12px; }
+        #origin-marker {
+            width: 24px;
+            height: 24px;
+            border: 2px dashed rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            position: absolute;
+            transform: translate(-50%, -50%);
+            top: 50%;
+            pointer-events: none;
+        }
+        #origin-label {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.4);
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 p-3 font-sans text-slate-800">
+
+    <!-- 1. Header & Multi-Input Section -->
+    <div class="bg-white px-6 py-3 rounded-xl shadow-sm border border-gray-200 mb-2">
+        <div class="flex flex-col lg:flex-row gap-4 items-end">
+            <div class="shrink-0 pb-1">
+                <h1 class="text-xl font-black text-blue-700 leading-none">Kinematics Dashboard</h1>
+                <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Consistency & Time Validator</p>
+            </div>
+
+            <!-- Equation Inputs -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 flex-grow">
+                <div class="flex flex-col">
+                    <label class="text-[10px] font-bold text-blue-600 uppercase ml-1">Displacement s(t)</label>
+                    <input id="in-s" type="text" class="w-full p-2 border-2 rounded-lg font-mono text-sm bg-blue-50/30 outline-none focus:border-blue-400" placeholder="e.g. t^3 - 6t^2 + 9t">
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-[10px] font-bold text-emerald-600 uppercase ml-1">Velocity v(t)</label>
+                    <input id="in-v" type="text" value="3*t^2 - 12*t + 9" class="w-full p-2 border-2 rounded-lg font-mono text-sm bg-emerald-50/30 outline-none focus:border-emerald-400" placeholder="e.g. 3t^2 - 12t + 9">
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-[10px] font-bold text-red-600 uppercase ml-1">Acceleration a(t)</label>
+                    <input id="in-a" type="text" class="w-full p-2 border-2 rounded-lg font-mono text-sm bg-red-50/30 outline-none focus:border-red-400" placeholder="e.g. 6t - 12">
+                </div>
+            </div>
+
+            <!-- Time & Apply -->
+            <div class="flex gap-2 shrink-0">
+                <div class="w-28">
+                    <label class="text-[10px] font-bold text-gray-400 uppercase ml-1">Time Range (s)</label>
+                    <div class="flex items-center gap-1">
+                        <input id="tStart" type="number" min="0" value="0" class="w-full p-2 border rounded text-xs text-center font-bold" title="Start Time">
+                        <input id="tEnd" type="number" min="0.1" value="5" class="w-full p-2 border rounded text-xs text-center font-bold" title="End Time">
+                    </div>
+                </div>
+                <button onclick="runValidation()" class="bg-blue-600 text-white px-8 py-2 rounded-lg font-black hover:bg-blue-700 transition shadow-md h-[42px] uppercase text-sm">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Animation & Live Stats Area -->
+    <div class="bg-slate-900 px-8 py-6 rounded-2xl text-white shadow-xl relative mb-2">
+        <!-- Error Overlay -->
+        <div id="msgOverlay" class="hidden absolute inset-0 bg-red-600/95 z-50 flex items-center justify-center p-10 text-center rounded-2xl">
+            <div>
+                <h2 id="errorHeader" class="text-3xl font-black mb-2 uppercase italic">Error Detected!</h2>
+                <p id="errorDetails" class="text-xl font-medium opacity-90 mb-6"></p>
+                <button onclick="closeError()" class="bg-white text-red-600 px-8 py-2 rounded-full font-black uppercase shadow-lg">Fix Inputs</button>
+            </div>
+        </div>
+
+        <!-- Particle Track -->
+        <div class="relative h-2 bg-slate-800 rounded-full mb-10 flex items-center mt-4">
+            <div id="origin-marker" class="hidden"><div id="origin-label">0m</div></div>
+            <div id="particle" class="absolute w-8 h-8 bg-red-500 rounded-full border-4 border-white shadow-[0_0_20px_rgba(239,68,68,0.8)] z-10"></div>
+        </div>
+
+        <!-- Stats Grid -->
+        <div class="grid grid-cols-4 gap-4 mb-6">
+            <div class="bg-slate-800/50 p-3 rounded-xl border border-slate-700 text-center">
+                <span class="block text-[10px] text-slate-500 font-bold tracking-widest mb-1">TIME</span>
+                <span id="stat-t" class="text-3xl font-mono text-blue-400 font-bold">0.00</span><small class="text-blue-400/50 ml-1">s</small>
+            </div>
+            <div class="bg-slate-800/50 p-3 rounded-xl border border-slate-700 text-center">
+                <span class="block text-[10px] text-slate-500 font-bold tracking-widest mb-1">DISPLACEMENT</span>
+                <span id="stat-s" class="text-3xl font-mono text-white font-bold">0.00</span><small class="text-white/50 ml-1">m</small>
+            </div>
+            <div class="bg-slate-800/50 p-3 rounded-xl border border-slate-700 text-center">
+                <span class="block text-[10px] text-slate-500 font-bold tracking-widest mb-1">VELOCITY</span>
+                <span id="stat-v" class="text-3xl font-mono text-emerald-400 font-bold">0.00</span><small class="text-emerald-400/50 ml-1">m/s</small>
+            </div>
+            <div class="bg-slate-800/50 p-3 rounded-xl border border-slate-700 text-center">
+                <span class="block text-[10px] text-slate-500 font-bold tracking-widest mb-1">ACCELERATION</span>
+                <span id="stat-a" class="text-3xl font-mono text-red-400 font-bold">0.00</span><small class="text-red-400/50 ml-1">m/s²</small>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex items-center gap-6">
+            <div class="flex gap-2">
+                <button onclick="togglePlay()" id="playBtn" class="bg-emerald-500 hover:bg-emerald-600 w-28 py-3 rounded-xl font-black text-sm uppercase shadow-lg transition-all">Play</button>
+                <button onclick="resetAnim()" class="bg-slate-700 hover:bg-slate-600 w-28 py-3 rounded-xl font-black text-sm uppercase shadow-lg transition-all">Reset</button>
+            </div>
+            <input type="range" id="scrubber" class="flex-grow accent-blue-500 h-2 cursor-pointer" min="0" max="200" value="0">
+        </div>
+    </div>
+
+    <!-- 3. Graphs Grid -->
+    <div class="flex flex-row gap-3 flex-grow overflow-hidden">
+        <div id="graphS" class="graph-box bg-white border shadow-sm"></div>
+        <div id="graphV" class="graph-box bg-white border shadow-sm"></div>
+        <div id="graphA" class="graph-box bg-white border shadow-sm"></div>
+    </div>
+
+    <script>
+        let timeSteps = [], sValues = [], vValues = [], aValues = [];
+        let isPlaying = false, currentIdx = 0, animFrame;
+
+        const clean = (str) => str ? str.toLowerCase().replace(/\s+/g, '').replace(/(\d)([a-z])/g, '$1*$2').replace(/([a-z])(\d)/g, '$1^$2').replace(/\)\(/g, ')*(') : null;
+
+        function closeError() { document.getElementById('msgOverlay').classList.add('hidden'); }
+
+        function runValidation() {
+            closeError();
+            const sRaw = clean(document.getElementById('in-s').value);
+            const vRaw = clean(document.getElementById('in-v').value);
+            const aRaw = clean(document.getElementById('in-a').value);
+            const t0 = parseFloat(document.getElementById('tStart').value);
+            const t1 = parseFloat(document.getElementById('tEnd').value);
+
+            try {
+                // 1. Time Validation
+                if (isNaN(t0) || isNaN(t1)) throw new Error("Time values must be numbers.");
+                if (t0 < 0 || t1 < 0) {
+                    document.getElementById('errorHeader').innerText = "Negative Time!";
+                    throw new Error("Time cannot be negative in A-Math kinematics.");
+                }
+                if (t0 >= t1) {
+                    document.getElementById('errorHeader').innerText = "Invalid Range!";
+                    throw new Error(`Start time (${t0}s) must be smaller than end time (${t1}s).`);
+                }
+
+                // 2. Calculus Validation
+                document.getElementById('errorHeader').innerText = "Inconsistent Equations!";
+                let masterS, masterV, masterA;
+                
+                if (sRaw) {
+                    masterS = math.compile(sRaw);
+                    masterV = math.derivative(sRaw, 't');
+                    masterA = math.derivative(masterV.toString(), 't');
+                    if (vRaw && !checkMatch(masterV, vRaw, t0, t1)) throw new Error(`v(t) is not ds/dt.`);
+                    if (aRaw && !checkMatch(masterA, aRaw, t0, t1)) throw new Error(`a(t) is not d²s/dt².`);
+                } else if (vRaw) {
+                    masterV = math.compile(vRaw);
+                    masterA = math.derivative(vRaw, 't');
+                    if (aRaw && !checkMatch(masterA, aRaw, t0, t1)) throw new Error(`a(t) is not dv/dt.`);
+                } else if (aRaw) {
+                    masterA = math.compile(aRaw);
+                } else {
+                    throw new Error("Please enter at least one equation to visualize.");
+                }
+
+                // 3. Data Generation
+                timeSteps = []; sValues = []; vValues = []; aValues = [];
+                const steps = 200, dt = (t1 - t0) / steps;
+
+                for (let i = 0; i <= steps; i++) {
+                    let t = t0 + (i * dt);
+                    let s, v, a;
+                    if (sRaw) {
+                        s = masterS.evaluate({t}); v = masterV.evaluate({t}); a = masterA.evaluate({t});
+                    } else if (vRaw) {
+                        v = masterV.evaluate({t}); a = masterA.evaluate({t});
+                        s = (i === 0) ? 0 : sValues[i-1] + ((v + (vValues[i-1]||v))/2 * dt);
+                    } else {
+                        a = masterA.evaluate({t});
+                        v = (i === 0) ? 0 : vValues[i-1] + ((a + (aValues[i-1]||a))/2 * dt);
+                        s = (i === 0) ? 0 : sValues[i-1] + ((v + (vValues[i-1]||v))/2 * dt);
+                    }
+                    timeSteps.push(t); sValues.push(s); vValues.push(v); aValues.push(a);
+                }
+                drawGraphs();
+                updateFrame(0);
+            } catch (e) {
+                document.getElementById('msgOverlay').classList.remove('hidden');
+                document.getElementById('errorDetails').innerText = e.message;
+            }
+        }
+
+        function checkMatch(derivedNode, userStr, t0, t1) {
+            const userNode = math.compile(userStr);
+            const testPoints = [t0, (t0+t1)/2, t1];
+            for (let t of testPoints) {
+                const diff = Math.abs(derivedNode.evaluate({t}) - userNode.evaluate({t}));
+                if (diff > 0.15) return false;
+            }
+            return true;
+        }
+
+        function drawGraphs() {
+            const layout = (title) => ({
+                title: { text: title, font: { size: 13, color: '#475569', weight: '800' }, x: 0.05 },
+                margin: { l: 40, r: 20, t: 45, b: 40 },
+                xaxis: { title: 't', gridcolor: '#f1f5f9', zerolinecolor: '#94a3b8' },
+                yaxis: { gridcolor: '#f1f5f9', zerolinecolor: '#94a3b8' },
+                plot_bgcolor: '#fff'
+            });
+            const cfg = { responsive: true, displayModeBar: false };
+            Plotly.newPlot('graphS', [{x: timeSteps, y: sValues, line: {color: '#3b82f6', width: 3}}], layout('Displacement (s)'), cfg);
+            Plotly.newPlot('graphV', [{x: timeSteps, y: vValues, line: {color: '#10b981', width: 3}}], layout('Velocity (v)'), cfg);
+            Plotly.newPlot('graphA', [{x: timeSteps, y: aValues, line: {color: '#ef4444', width: 3}}], layout('Acceleration (a)'), cfg);
+        }
+
+        function updateFrame(idx) {
+            currentIdx = idx;
+            const t = timeSteps[idx], s = sValues[idx], v = vValues[idx], a = aValues[idx];
+            document.getElementById('stat-t').innerText = t.toFixed(2);
+            document.getElementById('stat-s').innerText = s.toFixed(2);
+            document.getElementById('stat-v').innerText = v.toFixed(2);
+            document.getElementById('stat-a').innerText = a.toFixed(2);
+
+            const minS = Math.min(...sValues), maxS = Math.max(...sValues);
+            const range = (maxS - minS || 1);
+            
+            const pos = (((s - minS) / range) * 96); 
+            document.getElementById('particle').style.left = pos + '%';
+            
+            const originEl = document.getElementById('origin-marker');
+            if (minS <= 0 && maxS >= 0) {
+                const originPos = (((0 - minS) / range) * 96);
+                originEl.style.left = originPos + '%';
+                originEl.classList.remove('hidden');
+            } else {
+                originEl.classList.add('hidden');
+            }
+
+            document.getElementById('scrubber').value = idx;
+            const line = { shapes: [{ type: 'line', x0: t, x1: t, yref: 'paper', y0: 0, y1: 1, line: {color: '#cbd5e1', width: 1.5, dash: 'dot'} }] };
+            Plotly.relayout('graphS', line); Plotly.relayout('graphV', line); Plotly.relayout('graphA', line);
+        }
+
+        function togglePlay() {
+            isPlaying = !isPlaying;
+            document.getElementById('playBtn').innerText = isPlaying ? "Pause" : "Play";
+            if (isPlaying) animate();
+        }
+
+        function animate() {
+            if (!isPlaying) return;
+            if (currentIdx >= timeSteps.length - 1) { isPlaying = false; document.getElementById('playBtn').innerText = "Play"; return; }
+            updateFrame(currentIdx + 1);
+            animFrame = requestAnimationFrame(animate);
+        }
+
+        function resetAnim() { isPlaying = false; document.getElementById('playBtn').innerText = "Play"; updateFrame(0); }
+        document.getElementById('scrubber').oninput = function() { isPlaying = false; updateFrame(parseInt(this.value)); };
+
+        window.onload = runValidation;
+    </script>
+</body>
+</html>
